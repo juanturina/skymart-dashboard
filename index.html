@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkyMart Payment Monitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-primary: #0f1117;
+      --bg-secondary: #1a1d27;
+      --bg-card: #20242f;
+      --bg-card-hover: #272b38;
+      --border: #2e3347;
+      --text-primary: #e8eaf0;
+      --text-secondary: #8b92a8;
+      --text-muted: #555d78;
+      --green: #00c49a;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --blue: #3b82f6;
+      --purple: #a78bfa;
+      --accent: #6366f1;
+    }
+
+    body {
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+      font-size: 13px;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 24px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .header-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: 0.3px;
+    }
+    .header-title span { color: var(--accent); }
+    .alert-badge {
+      background: var(--red);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 10px;
+      letter-spacing: 0.5px;
+    }
+    .alert-badge.none { background: var(--green); }
+    .last-updated {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    /* ── Alert Panel ── */
+    #alert-panel {
+      padding: 0 24px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
+    }
+    .alert-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .alert-item:last-child { border-bottom: none; }
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.8px;
+      white-space: nowrap;
+    }
+    .badge-critical { background: rgba(239,68,68,0.25); color: var(--red); border: 1px solid var(--red); }
+    .badge-warning  { background: rgba(245,158,11,0.2); color: var(--amber); border: 1px solid var(--amber); }
+    .badge-ok       { background: rgba(0,196,154,0.2); color: var(--green); border: 1px solid var(--green); }
+    .alert-dot-critical { color: var(--red); font-size: 14px; }
+    .alert-dot-warning  { color: var(--amber); font-size: 14px; }
+    .no-alerts { padding: 8px 0; color: var(--green); font-size: 12px; }
+
+    /* ── Filters ── */
+    .filters {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 24px;
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .filter-label { color: var(--text-secondary); font-size: 11px; font-weight: 600; letter-spacing: 0.5px; }
+    .filter-select {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 28px 5px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238b92a8'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 10px center;
+      min-width: 160px;
+      transition: border-color 0.15s;
+    }
+    .filter-select:hover, .filter-select:focus { border-color: var(--accent); outline: none; }
+    .filter-reset {
+      background: transparent;
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 12px;
+      font-size: 11px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .filter-reset:hover { border-color: var(--accent); color: var(--text-primary); }
+
+    /* ── Main Grid ── */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.4fr;
+      gap: 16px;
+      padding: 16px 24px;
+    }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-secondary);
+    }
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+    }
+    .card-subtitle {
+      font-size: 10px;
+      color: var(--text-muted);
+    }
+    .card-body { padding: 14px; }
+
+    /* ── Heatmap ── */
+    .heatmap-wrapper { padding: 14px; overflow-x: auto; }
+    .heatmap-grid {
+      display: grid;
+      grid-template-columns: 110px repeat(5, 1fr);
+      gap: 3px;
+      min-width: 520px;
+    }
+    .hm-corner { background: transparent; }
+    .hm-col-header {
+      text-align: center;
+      font-size: 10px;
+      color: var(--text-secondary);
+      padding: 4px 2px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+    .hm-row-header {
+      display: flex;
+      align-items: center;
+      font-size: 11px;
+      color: var(--text-secondary);
+      padding: 2px 8px 2px 0;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .hm-cell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 44px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fff;
+      cursor: default;
+      transition: transform 0.1s, box-shadow 0.1s;
+      position: relative;
+    }
+    .hm-cell:hover {
+      transform: scale(1.05);
+      box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+      z-index: 10;
+    }
+    .hm-cell-green  { background: rgba(0,196,154,0.75); }
+    .hm-cell-amber  { background: rgba(245,158,11,0.75); }
+    .hm-cell-red    { background: rgba(239,68,68,0.75); }
+    .hm-cell-empty  { background: var(--bg-secondary); color: var(--text-muted); font-size: 10px; }
+    .hm-sub { font-size: 9px; color: rgba(255,255,255,0.7); margin-top: 1px; }
+    .hm-inner { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+
+    /* ── Chart ── */
+    .chart-container {
+      padding: 14px;
+      position: relative;
+      height: 320px;
+    }
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 4px 14px 10px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* ── Summary Table ── */
+    .table-section { padding: 0 24px 24px; }
+    .table-wrapper { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    thead tr {
+      background: var(--bg-secondary);
+      border-bottom: 2px solid var(--border);
+    }
+    thead th {
+      padding: 9px 14px;
+      text-align: left;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    thead th.right { text-align: right; }
+    tbody tr {
+      border-bottom: 1px solid var(--border);
+      transition: background 0.1s;
+    }
+    tbody tr:hover { background: var(--bg-card-hover); }
+    tbody tr:last-child { border-bottom: none; }
+    td {
+      padding: 10px 14px;
+      font-size: 12px;
+      color: var(--text-primary);
+    }
+    td.right { text-align: right; }
+    td.mono { font-family: 'SF Mono', 'Fira Code', monospace; }
+    .proc-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .proc-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .rate-bar-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .rate-bar {
+      height: 6px;
+      border-radius: 3px;
+      min-width: 4px;
+      transition: width 0.3s ease;
+    }
+    .rate-val { min-width: 42px; text-align: right; }
+    .table-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+
+    /* ── Status indicator ── */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 10px;
+      letter-spacing: 0.5px;
+    }
+    .status-ok       { background: rgba(0,196,154,0.18); color: var(--green); }
+    .status-warning  { background: rgba(245,158,11,0.18); color: var(--amber); }
+    .status-critical { background: rgba(239,68,68,0.18); color: var(--red); }
+
+    /* ── Responsive ── */
+    @media (max-width: 900px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      .header { flex-direction: column; align-items: flex-start; gap: 6px; }
+      .filters { gap: 8px; }
+    }
+
+    /* ── Shimmer/loading ── */
+    .loading-overlay {
+      display: none;
+      position: fixed; inset: 0;
+      background: rgba(15,17,23,0.6);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      color: var(--text-secondary);
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-left">
+    <span style="font-size:18px">💳</span>
+    <span class="header-title"><span>Sky</span>Mart Payment Monitor</span>
+    <span class="alert-badge" id="alert-count-badge">— ALERTS</span>
+  </div>
+  <span class="last-updated" id="last-updated">Last updated —</span>
+</div>
+
+<!-- Alert Panel -->
+<div id="alert-panel"></div>
+
+<!-- Filters -->
+<div class="filters">
+  <span class="filter-label">FILTERS</span>
+  <select class="filter-select" id="filter-processor">
+    <option value="all">All Processors</option>
+  </select>
+  <select class="filter-select" id="filter-country">
+    <option value="all">All Countries</option>
+  </select>
+  <select class="filter-select" id="filter-method">
+    <option value="all">All Methods</option>
+  </select>
+  <button class="filter-reset" id="filter-reset">Reset</button>
+</div>
+
+<!-- Main two-column grid -->
+<div class="main-grid">
+  <!-- Heatmap card -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Auth Rate Heatmap</span>
+      <span class="card-subtitle">Processor × Country</span>
+    </div>
+    <div class="heatmap-wrapper" id="heatmap-container"></div>
+  </div>
+
+  <!-- Time series card -->
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">Auth Rate — 24h Trend</span>
+      <span class="card-subtitle">Hourly by processor</span>
+    </div>
+    <div class="chart-legend" id="chart-legend"></div>
+    <div class="chart-container">
+      <canvas id="time-series-chart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Summary Table -->
+<div class="table-section">
+  <div class="table-card">
+    <div class="card-header">
+      <span class="card-title">Processor Summary</span>
+      <span class="card-subtitle">Sorted by auth rate (worst first)</span>
+    </div>
+    <div class="table-wrapper">
+      <table id="summary-table">
+        <thead>
+          <tr>
+            <th>Processor</th>
+            <th class="right">Total Txns</th>
+            <th class="right">Successful</th>
+            <th>Avg Auth Rate</th>
+            <th>Peak Issue</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="summary-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════════════════════════
+//  CONSTANTS
+// ════════════════════════════════════════════════════════════════
+const PROCESSORS  = ['GlobalPay', 'AsiaBridge', 'SwiftProcessor', 'PayEast', 'VaultPay'];
+const COUNTRIES   = ['Thailand', 'Singapore', 'Philippines', 'Vietnam', 'Indonesia'];
+const METHODS     = ['Visa', 'Mastercard', 'GrabPay', 'GCash', 'Bank Transfer'];
+const TOTAL_HOURS = 24;
+
+// Processor colors (for chart)
+const PROC_COLORS = {
+  GlobalPay:      '#ef4444',
+  AsiaBridge:     '#f59e0b',
+  SwiftProcessor: '#00c49a',
+  PayEast:        '#3b82f6',
+  VaultPay:       '#a78bfa',
+};
+
+// Hourly volume shape (weights, will be normalised)
+const HOURLY_WEIGHT = [
+  0.5, 0.4, 0.35, 0.3, 0.35, 0.5,   // 00-05  low
+  0.8, 1.2, 1.8, 2.5, 3.0, 3.2,     // 06-11  rising → peak
+  3.5, 3.4, 3.2, 3.0, 2.8, 2.6,     // 12-17  peak → steady
+  2.2, 2.0, 1.8, 1.4, 1.0, 0.7,     // 18-23  declining
+];
+
+// Normalise so sum = 1
+const WEIGHT_SUM = HOURLY_WEIGHT.reduce((a, b) => a + b, 0);
+const HOURLY_PROB = HOURLY_WEIGHT.map(w => w / WEIGHT_SUM);
+
+// ════════════════════════════════════════════════════════════════
+//  AUTH RATE MODEL — exact hardcoded values, no randomisation
+// ════════════════════════════════════════════════════════════════
+
+// GlobalPay: healthy → sudden outage → partial recovery
+const GLOBALPAY_RATES = [
+  0.80, 0.80, 0.80, 0.80, 0.80, 0.80, 0.80, 0.80,  // 00–07
+  0.80, 0.80, 0.80, 0.80, 0.80, 0.80,               // 08–13
+  0.45, 0.11, 0.20,                                  // 14 (warning dip), 15 (full outage), 16 (partial)
+  0.70, 0.70, 0.70, 0.70, 0.70, 0.70, 0.70,         // 17–23
+];
+
+// AsiaBridge: steady decline from 75% → 28% over 24 hours
+const ASIABRIDGE_RATES = [
+  0.75, 0.73, 0.71, 0.69, 0.67, 0.65, 0.63, 0.61,  // 00–07
+  0.59, 0.57, 0.55, 0.53, 0.51, 0.49, 0.47, 0.45,  // 08–15
+  0.43, 0.41, 0.39, 0.37, 0.35, 0.33, 0.30, 0.28,  // 16–23
+];
+
+function authRateFor(processor, hour) {
+  switch (processor) {
+    case 'GlobalPay':      return GLOBALPAY_RATES[hour];
+    case 'AsiaBridge':     return ASIABRIDGE_RATES[hour];
+    case 'SwiftProcessor': return 0.85;
+    case 'PayEast':        return 0.82;
+    case 'VaultPay':       return 0.80;
+    default:               return 0.80;
+  }
+}
+
+// ════════════════════════════════════════════════════════════════
+//  DATA GENERATION
+// ════════════════════════════════════════════════════════════════
+function generateTransactions() {
+  const TARGET = 5500;
+  const txns = [];
+
+  // Pre-compute per-processor, per-hour volume targets
+  // Each processor gets ~1/5 of total, distributed by HOURLY_PROB
+  const perProc = TARGET / PROCESSORS.length;
+
+  for (const proc of PROCESSORS) {
+    for (let hr = 0; hr < TOTAL_HOURS; hr++) {
+      // Deterministic transaction count — no noise
+      const count = Math.max(1, Math.round(perProc * HOURLY_PROB[hr]));
+      const rate = authRateFor(proc, hr);
+      // Exact success count: first successCount transactions succeed, rest fail
+      const successCount = Math.round(count * rate);
+
+      for (let i = 0; i < count; i++) {
+        const success = i < successCount;
+        // Country and method spread is still varied for realistic heatmap distribution
+        const country = COUNTRIES[i % COUNTRIES.length];
+        const method  = METHODS[i % METHODS.length];
+        txns.push({ proc, hr, country, method, success });
+      }
+    }
+  }
+  return txns;
+}
+
+// ════════════════════════════════════════════════════════════════
+//  AGGREGATION FUNCTIONS
+// ════════════════════════════════════════════════════════════════
+
+// { proc: { country: { total, success, rate } } }
+function aggregateHeatmap(txns) {
+  const data = {};
+  for (const p of PROCESSORS) {
+    data[p] = {};
+    for (const c of COUNTRIES) data[p][c] = { total: 0, success: 0 };
+  }
+  for (const t of txns) {
+    if (!data[t.proc]?.[t.country]) continue;
+    data[t.proc][t.country].total++;
+    if (t.success) data[t.proc][t.country].success++;
+  }
+  for (const p of PROCESSORS)
+    for (const c of COUNTRIES) {
+      const d = data[p][c];
+      d.rate = d.total > 0 ? d.success / d.total : null;
+    }
+  return data;
+}
+
+// { proc: { hour: { total, success, rate } } }
+function aggregateTimeSeries(txns) {
+  const data = {};
+  for (const p of PROCESSORS) {
+    data[p] = {};
+    for (let h = 0; h < TOTAL_HOURS; h++) data[p][h] = { total: 0, success: 0 };
+  }
+  for (const t of txns) {
+    data[t.proc][t.hr].total++;
+    if (t.success) data[t.proc][t.hr].success++;
+  }
+  for (const p of PROCESSORS)
+    for (let h = 0; h < TOTAL_HOURS; h++) {
+      const d = data[p][h];
+      d.rate = d.total > 0 ? (d.success / d.total) * 100 : null;
+    }
+  return data;
+}
+
+// { proc: { total, success, rate, minRate, worstHour } }
+function aggregateSummary(txns) {
+  const data = {};
+  for (const p of PROCESSORS) data[p] = { total: 0, success: 0, hourly: {} };
+  for (const t of txns) {
+    data[t.proc].total++;
+    if (t.success) data[t.proc].success++;
+    if (!data[t.proc].hourly[t.hr]) data[t.proc].hourly[t.hr] = { total: 0, success: 0 };
+    data[t.proc].hourly[t.hr].total++;
+    if (t.success) data[t.proc].hourly[t.hr].success++;
+  }
+  for (const p of PROCESSORS) {
+    const d = data[p];
+    d.rate = d.total > 0 ? d.success / d.total : 0;
+    // Worst hourly rate — require ≥20 txns so overnight low-volume noise doesn't falsely fire
+    const hourEntries = Object.entries(d.hourly).filter(([, h]) => h.total >= 20);
+    let worstHr = -1, worstRate = 1.0;  // start at 1.0 so any hour can become the true minimum
+    for (const [hr, h] of hourEntries) {
+      const r = h.success / h.total;
+      if (r < worstRate) { worstRate = r; worstHr = +hr; }
+    }
+    d.minRate   = worstRate;
+    d.worstHour = worstHr;
+    delete d.hourly;
+  }
+  return data;
+}
+
+// Alert[] — computed from time-series per hour
+function computeAlerts(ts) {
+  const alerts = [];
+  for (const proc of PROCESSORS) {
+    let criticalHours = [], warningHours = [];
+    // Also track the first hour that crossed below 75% to capture degradation onset
+    let firstDegradedHour = -1;
+    for (let h = 0; h < TOTAL_HOURS; h++) {
+      const r = ts[proc][h].rate;
+      if (r === null || ts[proc][h].total < 20) continue;  // skip low-volume hours
+      if (r < 75 && firstDegradedHour < 0) firstDegradedHour = h;
+      if (r < 60) criticalHours.push({ h, r });
+      else if (r < 75) warningHours.push({ h, r });
+    }
+    if (criticalHours.length > 0) {
+      const minRate = Math.min(...criticalHours.map(x => x.r));
+      const critHrs = criticalHours.map(x => x.h);
+      // If degradation started earlier (warning hours before critical), show the full window
+      const allDegradedHrs = [...warningHours.map(x => x.h), ...critHrs];
+      const onsetHour = firstDegradedHour >= 0 ? firstDegradedHour : Math.min(...critHrs);
+      const isGradual = warningHours.length >= 2 && onsetHour < Math.min(...critHrs) - 1;
+      const label = isGradual
+        ? `${proc} CRITICAL – gradual degradation since ${String(onsetHour).padStart(2,'0')}:00, now at ${minRate.toFixed(0)}%`
+        : `${proc} CRITICAL – ${minRate.toFixed(0)}% auth rate (${fmtHours(critHrs)})`;
+      alerts.push({ level: 'critical', proc, rate: minRate, hours: critHrs, label });
+    } else if (warningHours.length > 0) {
+      const minRate = Math.min(...warningHours.map(x => x.r));
+      const hrs = warningHours.map(x => x.h);
+      const isGradual = hrs.length >= 3;
+      const label = isGradual
+        ? `${proc} WARNING – gradual degradation since ${String(Math.min(...hrs)).padStart(2,'0')}:00, now at ${minRate.toFixed(0)}%`
+        : `${proc} WARNING – ${minRate.toFixed(0)}% auth rate (${fmtHours(hrs)})`;
+      alerts.push({ level: 'warning', proc, rate: minRate, hours: hrs, label });
+    }
+  }
+  // Sort: critical first, then by rate ascending
+  alerts.sort((a, b) => {
+    if (a.level !== b.level) return a.level === 'critical' ? -1 : 1;
+    return a.rate - b.rate;
+  });
+  return alerts;
+}
+
+function fmtHours(hrs) {
+  if (hrs.length === 0) return '';
+  const mn = Math.min(...hrs), mx = Math.max(...hrs);
+  return `${String(mn).padStart(2,'0')}:00–${String(mx+1).padStart(2,'0')}:00`;
+}
+
+// ════════════════════════════════════════════════════════════════
+//  RENDER FUNCTIONS
+// ════════════════════════════════════════════════════════════════
+
+function rateColor(rate) {
+  if (rate === null) return 'empty';
+  if (rate > 0.75)  return 'green';
+  if (rate >= 0.60) return 'amber';
+  return 'red';
+}
+
+function renderHeatmap(hmData, visibleProcs, summary) {
+  const container = document.getElementById('heatmap-container');
+  const grid = document.createElement('div');
+  grid.className = 'heatmap-grid';
+
+  // Corner
+  const corner = document.createElement('div');
+  corner.className = 'hm-corner';
+  grid.appendChild(corner);
+
+  // Column headers
+  for (const c of COUNTRIES) {
+    const h = document.createElement('div');
+    h.className = 'hm-col-header';
+    h.textContent = c.replace('Philippines', 'PH').replace('Indonesia','ID').replace('Singapore','SG').replace('Thailand','TH').replace('Vietnam','VN');
+    h.title = c;
+    grid.appendChild(h);
+  }
+
+  // Rows
+  for (const p of PROCESSORS) {
+    if (visibleProcs && !visibleProcs.includes(p)) continue;
+
+    // Determine if this processor has a worst-hour rate worse than its 24h average
+    const procMin   = summary?.[p]?.minRate ?? null;
+    const procAvg   = summary?.[p]?.rate    ?? null;
+    // Use the processor's worst-hour rate to drive cell color when it's worse than the cell's own avg
+    // This ensures a 2-hour outage doesn't hide behind a green/amber 24h average
+    const hasOutage = procMin !== null && procAvg !== null && procMin < procAvg - 0.05;
+
+    const rowHdr = document.createElement('div');
+    rowHdr.className = 'hm-row-header';
+    // If the processor has a critical worst hour, flag it in the row label
+    const minCl = procMin !== null ? rateColor(procMin) : 'green';
+    const dotColor = minCl === 'red' ? '#ef4444' : minCl === 'amber' ? '#f59e0b' : 'transparent';
+    rowHdr.innerHTML = `${p}${hasOutage ? `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${dotColor};margin-left:5px;flex-shrink:0" title="Has critical/warning hours"></span>` : ''}`;
+    grid.appendChild(rowHdr);
+
+    for (const c of COUNTRIES) {
+      const cell = document.createElement('div');
+      const d = hmData[p]?.[c];
+      if (!d || d.total === 0) {
+        cell.className = 'hm-cell hm-cell-empty';
+        cell.textContent = '—';
+      } else {
+        // Color by the worse of: this cell's 24h avg OR the processor's worst hour
+        // This prevents a short outage from hiding behind a good daily average
+        const colorRate = hasOutage ? Math.min(d.rate, procMin) : d.rate;
+        const cls = rateColor(colorRate);
+        cell.className = `hm-cell hm-cell-${cls}`;
+        const inner = document.createElement('div');
+        inner.className = 'hm-inner';
+        // Show 24h avg as the primary number; show "Min: X%" only when there's a meaningful gap
+        const subLabel = hasOutage
+          ? `Min: ${(procMin * 100).toFixed(0)}%`
+          : `${d.total} txns`;
+        inner.innerHTML = `<span>${(d.rate*100).toFixed(0)}%</span><span class="hm-sub">${subLabel}</span>`;
+        cell.appendChild(inner);
+        cell.title = `${p} / ${c}\n24h avg: ${(d.rate*100).toFixed(1)}% (${d.success}/${d.total} txns)${hasOutage ? `\nWorst hour: ${(procMin*100).toFixed(1)}%` : ''}`;
+      }
+      grid.appendChild(cell);
+    }
+  }
+
+  container.innerHTML = '';
+  container.appendChild(grid);
+}
+
+let chartInstance = null;
+
+function renderTimeSeries(tsData, visibleProcs) {
+  const ctx = document.getElementById('time-series-chart').getContext('2d');
+  const labels = Array.from({ length: TOTAL_HOURS }, (_, i) => `${String(i).padStart(2,'0')}:00`);
+
+  const procs = visibleProcs ?? PROCESSORS;
+
+  const datasets = procs.map(proc => {
+    const pts = Array.from({ length: TOTAL_HOURS }, (_, h) => {
+      const d = tsData[proc][h];
+      return d?.total > 0 ? d.rate : null;
+    });
+    return {
+      label: proc,
+      data: pts,
+      borderColor: PROC_COLORS[proc],
+      backgroundColor: PROC_COLORS[proc] + '18',
+      borderWidth: 2,
+      pointRadius: 3,
+      pointHoverRadius: 6,
+      fill: false,
+      spanGaps: true,
+      tension: 0.3,
+    };
+  });
+
+  // Reference lines
+  datasets.push({
+    label: '75% threshold',
+    data: new Array(TOTAL_HOURS).fill(75),
+    borderColor: '#f59e0b88',
+    borderDash: [6, 4],
+    borderWidth: 1,
+    pointRadius: 0,
+    fill: false,
+    tension: 0,
+  });
+  datasets.push({
+    label: '60% threshold',
+    data: new Array(TOTAL_HOURS).fill(60),
+    borderColor: '#ef444488',
+    borderDash: [6, 4],
+    borderWidth: 1,
+    pointRadius: 0,
+    fill: false,
+    tension: 0,
+  });
+
+  const config = {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 250 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#1a1d27',
+          borderColor: '#2e3347',
+          borderWidth: 1,
+          titleColor: '#e8eaf0',
+          bodyColor: '#8b92a8',
+          padding: 10,
+          callbacks: {
+            label: ctx => {
+              if (ctx.dataset.label?.includes('threshold')) return null;
+              const proc = ctx.dataset.label;
+              const hr   = ctx.dataIndex;
+              const tsD  = tsData[proc];
+              if (!tsD) return null;
+              const d    = tsD[hr];
+              const rate = ctx.raw !== null ? ctx.raw.toFixed(1) + '%' : '—';
+              const vol  = d?.total ?? 0;
+              return ` ${proc}: ${rate}  (${vol} txns)`;
+            },
+            filter: item => !item.dataset.label?.includes('threshold'),
+          },
+        },
+        // Shaded anomaly region plugin
+        annotation: false,
+      },
+      scales: {
+        x: {
+          grid: { color: '#2e3347', drawTicks: false },
+          ticks: {
+            color: '#8b92a8',
+            font: { size: 10 },
+            maxTicksLimit: 12,
+          },
+        },
+        y: {
+          min: 0,
+          max: 100,
+          grid: { color: '#2e3347' },
+          ticks: {
+            color: '#8b92a8',
+            font: { size: 10 },
+            callback: v => v + '%',
+          },
+        },
+      },
+    },
+    plugins: [{
+      id: 'anomaly-shade',
+      beforeDraw(chart) {
+        // Only shade if GlobalPay is visible
+        if (visibleProcs && !visibleProcs.includes('GlobalPay')) return;
+        const { ctx: c, chartArea: area, scales } = chart;
+        if (!area) return;
+        const x14 = scales.x.getPixelForValue(14);
+        const x16 = scales.x.getPixelForValue(16);
+        c.save();
+        c.fillStyle = 'rgba(239,68,68,0.08)';
+        c.fillRect(x14, area.top, x16 - x14, area.height);
+        c.restore();
+      },
+    }],
+  };
+
+  if (chartInstance) {
+    chartInstance.destroy();
+    chartInstance = null;
+  }
+  chartInstance = new Chart(ctx, config);
+
+  // Render custom legend
+  renderChartLegend(procs);
+}
+
+function renderChartLegend(procs) {
+  const legend = document.getElementById('chart-legend');
+  legend.innerHTML = '';
+  for (const p of procs) {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.innerHTML = `<div class="legend-dot" style="background:${PROC_COLORS[p]}"></div><span>${p}</span>`;
+    legend.appendChild(item);
+  }
+}
+
+function renderAlerts(alerts) {
+  const panel = document.getElementById('alert-panel');
+  const badge = document.getElementById('alert-count-badge');
+
+  if (alerts.length === 0) {
+    panel.innerHTML = '<div class="no-alerts" style="padding: 8px 24px">✓ All processors operating normally</div>';
+    badge.textContent = '0 ALERTS';
+    badge.className = 'alert-badge none';
+    return;
+  }
+
+  badge.textContent = `${alerts.length} ALERT${alerts.length > 1 ? 'S' : ''}`;
+  badge.className = 'alert-badge';
+
+  panel.innerHTML = alerts.map(a => {
+    const dot  = a.level === 'critical' ? '🔴' : '🟡';
+    const bCls = a.level === 'critical' ? 'badge-critical' : 'badge-warning';
+    const bTxt = a.level === 'critical' ? 'CRITICAL' : 'WARNING';
+    return `<div class="alert-item" style="padding: 8px 24px">
+      <span>${dot}</span>
+      <span class="badge ${bCls}">${bTxt}</span>
+      <span>${a.label}</span>
+    </div>`;
+  }).join('');
+}
+
+function renderSummary(summaryData) {
+  const tbody = document.getElementById('summary-tbody');
+  // Hide processors with no transactions under the current filter, then sort worst-first
+  const sorted = Object.entries(summaryData)
+    .filter(([, d]) => d.total > 0)
+    .sort((a, b) => a[1].minRate - b[1].minRate);
+
+  tbody.innerHTML = sorted.map(([proc, d]) => {
+    const avgPct = (d.rate * 100).toFixed(1);
+    const avgCl  = rateColor(d.rate);
+    const barW   = Math.max(4, Math.round(d.rate * 120));
+    const barColor = avgCl === 'green' ? '#00c49a' : avgCl === 'amber' ? '#f59e0b' : '#ef4444';
+
+    // Status is driven by worst hourly rate, not the average
+    const minCl     = rateColor(d.minRate);
+    const statusCls = minCl === 'green' ? 'status-ok' : minCl === 'amber' ? 'status-warning' : 'status-critical';
+    const statusTxt = minCl === 'green' ? 'OK' : minCl === 'amber' ? 'WARNING' : 'CRITICAL';
+
+    // Peak Issue cell
+    const minPct      = (d.minRate * 100).toFixed(1);
+    const minColor    = minCl === 'green' ? '#00c49a' : minCl === 'amber' ? '#f59e0b' : '#ef4444';
+    const peakHourStr = d.worstHour >= 0
+      ? `${String(d.worstHour).padStart(2,'0')}:00–${String(d.worstHour+1).padStart(2,'0')}:00`
+      : '—';
+    const peakCell = d.minRate < d.rate - 0.01
+      ? `<span style="color:${minColor};font-weight:700">Min: ${minPct}%</span>
+         <span style="color:var(--text-muted);font-size:10px;margin-left:5px">@ ${peakHourStr}</span>`
+      : `<span style="color:var(--text-muted);font-size:11px">—</span>`;
+
+    const dot = PROC_COLORS[proc];
+    return `<tr>
+      <td><div class="proc-name"><div class="proc-dot" style="background:${dot}"></div>${proc}</div></td>
+      <td class="right mono">${d.total.toLocaleString()}</td>
+      <td class="right mono">${d.success.toLocaleString()}</td>
+      <td>
+        <div class="rate-bar-wrap">
+          <div class="rate-bar" style="width:${barW}px;background:${barColor}"></div>
+          <span class="rate-val" style="color:${barColor}">${avgPct}%</span>
+        </div>
+      </td>
+      <td class="mono">${peakCell}</td>
+      <td><span class="status-pill ${statusCls}">${statusTxt}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+// ════════════════════════════════════════════════════════════════
+//  FILTER LOGIC
+// ════════════════════════════════════════════════════════════════
+
+function applyFilters() {
+  const selProc    = document.getElementById('filter-processor').value;
+  const selCountry = document.getElementById('filter-country').value;
+  const selMethod  = document.getElementById('filter-method').value;
+
+  const filtered = allTransactions.filter(t => {
+    if (selProc    !== 'all' && t.proc    !== selProc)    return false;
+    if (selCountry !== 'all' && t.country !== selCountry) return false;
+    if (selMethod  !== 'all' && t.method  !== selMethod)  return false;
+    return true;
+  });
+
+  const visibleProcs = selProc === 'all' ? null : [selProc];
+
+  const hm      = aggregateHeatmap(filtered);
+  const ts      = aggregateTimeSeries(filtered);
+  const summary = aggregateSummary(filtered);
+  const alerts  = computeAlerts(ts);
+
+  renderHeatmap(hm, visibleProcs, summary);
+  renderTimeSeries(ts, visibleProcs);
+  renderAlerts(alerts);
+  renderSummary(summary);
+}
+
+// ════════════════════════════════════════════════════════════════
+//  POPULATE DROPDOWNS
+// ════════════════════════════════════════════════════════════════
+function populateFilters() {
+  const pSel = document.getElementById('filter-processor');
+  const cSel = document.getElementById('filter-country');
+  const mSel = document.getElementById('filter-method');
+
+  PROCESSORS.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p; o.textContent = p;
+    pSel.appendChild(o);
+  });
+  COUNTRIES.forEach(c => {
+    const o = document.createElement('option');
+    o.value = c; o.textContent = c;
+    cSel.appendChild(o);
+  });
+  METHODS.forEach(m => {
+    const o = document.createElement('option');
+    o.value = m; o.textContent = m;
+    mSel.appendChild(o);
+  });
+
+  pSel.addEventListener('change', applyFilters);
+  cSel.addEventListener('change', applyFilters);
+  mSel.addEventListener('change', applyFilters);
+  document.getElementById('filter-reset').addEventListener('click', () => {
+    pSel.value = 'all';
+    cSel.value = 'all';
+    mSel.value = 'all';
+    applyFilters();
+  });
+}
+
+// ════════════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════════════
+let allTransactions;
+
+function updateTimestamp() {
+  const now = new Date();
+  document.getElementById('last-updated').textContent =
+    `Last updated ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+}
+
+function init() {
+  allTransactions = generateTransactions();
+  populateFilters();
+  updateTimestamp();
+  applyFilters();
+
+  // Log stats to console for verification
+  console.log(`Total transactions generated: ${allTransactions.length}`);
+  const byProc = {};
+  for (const t of allTransactions) byProc[t.proc] = (byProc[t.proc] || 0) + 1;
+  console.table(byProc);
+}
+
+init();
+</script>
+</body>
+</html>
